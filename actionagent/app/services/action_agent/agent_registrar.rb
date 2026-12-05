@@ -35,11 +35,19 @@ module ActionAgent
     end
 
     def call
-      return if @trace.agent_id.present?
       return if agent_class.blank?
 
       owner = owner_for_trace
       return if owner.nil? && ActionAgent.multi_tenant?
+
+      if @trace.agent_id.present?
+        return unless @trace.otlp?
+
+        agent = agents_for_owner(owner).observed_agents.find_by(id: @trace.agent_id,
+          service_name: @trace.service_name, agent_class_name: agent_class, action_name: action_name)
+        touch_observation(agent) if agent
+        return agent
+      end
 
       agent = find_or_create_agent(owner)
       return if agent.nil?
