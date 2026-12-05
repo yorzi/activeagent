@@ -18,6 +18,9 @@ module ActionAgent
 
     class Error < StandardError; end
 
+    class SessionExpired < Error; end
+    private_constant :SessionExpired
+
     # Failures to reach the server at all, raised as Error so a caller
     # handles one exception for a server that cannot be called.
     NETWORK_ERRORS = [
@@ -44,8 +47,9 @@ module ActionAgent
     # in tools/list, so the model is told about them in the server's words
     # rather than a copy kept in the dashboard.
     def list_tools
-      ensure_session!
-      response = post({ jsonrpc: "2.0", id: next_id, method: "tools/list", params: {} }, session: @session_id)
+      response = with_session(retry_expiry: true) do |session|
+        post({ jsonrpc: "2.0", id: next_id, method: "tools/list", params: {} }, session: session)
+      end
       Array(response.dig("result", "tools")).map do |tool|
         {
           name: tool["name"],
@@ -64,12 +68,10 @@ module ActionAgent
     def call_tool(name, arguments = {}, log_arguments: true)
       logged = log_arguments ? arguments.inspect[0, 200] : "[FILTERED] #{arguments.to_h.keys.inspect}"
       Rails.logger.debug("[MCPClient] call #{name} args=#{logged}")
-      ensure_session!
-      response = post(
-        { jsonrpc: "2.0", id: next_id, method: "tools/call",
-          params: { name: name, arguments: arguments } },
-        session: @session_id
-      )
+      response = with_session do |session|
+        post({ jsonrpc: "2.0", id: next_id, method: "tools/call",
+               params: { name: name, arguments: arguments } }, session: session)
+      end
       result = response["result"]
       unless result
         Rails.logger.warn("[MCPClient] #{name} unexpected response: #{response.inspect[0, 500]}")
@@ -84,6 +86,22 @@ module ActionAgent
 
     private
 
+    # A 404 invalidates only the session that sent this request. Discovery
+    # can repeat once; a tool call may already have performed its work.
+    def with_session(retry_expiry: false)
+      session = ensure_session!
+      begin
+        yield session
+      rescue SessionExpired
+        @mutex.synchronize { @initialized = false if @session_id == session }
+        raise unless retry_expiry
+
+        retry_expiry = false
+        session = ensure_session!
+        retry
+      end
+    end
+
     # Opens the session once. A server that keeps per-session state answers
     # initialize with an Mcp-Session-Id and expects it on every later request;
     # a stateless server (the shape a multi-worker Rails host serves) returns
@@ -92,7 +110,7 @@ module ActionAgent
     # the handshake happened either way.
     def ensure_session!
       @mutex.synchronize do
-        next if @initialized
+        next @session_id if @initialized
 
         _body, response = post_raw(
           { jsonrpc: "2.0", id: next_id, method: "initialize",
@@ -100,9 +118,9 @@ module ActionAgent
                       clientInfo: { name: "activeagents", version: "1.0" } } }
         )
         @session_id = response["mcp-session-id"].presence
-        @initialized = true
-
         post({ jsonrpc: "2.0", method: "notifications/initialized" }, session: @session_id)
+        @initialized = true
+        @session_id
       end
     end
 
@@ -150,7 +168,8 @@ module ActionAgent
       )
       unless response.code.to_i.between?(200, 299)
         Rails.logger.warn("[MCPClient] HTTP #{response.code}: #{response.body.to_s[0, 300]}")
-        raise Error, "MCP server returned HTTP #{response.code}"
+        error = session && response.code == "404" ? SessionExpired : Error
+        raise error, "MCP server returned HTTP #{response.code}"
       end
 
       parsed = parse_body(response)
