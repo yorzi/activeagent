@@ -319,7 +319,7 @@ module ActionAgent
 
       existing = scope.first
       existing ||= begin
-        return create_from_payload(trace, sdk_info, account: account)
+        return create_from_payload(bounded_otlp_trace(trace), sdk_info, account: account)
       rescue ActiveRecord::RecordNotUnique
         # Another request carrying spans of this trace stored it first.
         scope.first!
@@ -331,6 +331,28 @@ module ActionAgent
       return existing unless existing.otlp?
 
       existing.absorb_otlp_spans!(trace["spans"])
+    end
+
+    # Keep earlier spans and apply exporter retries in place. A synthesized
+    # root is an assembly artifact: its slot is available to the real parent.
+    def self.bounded_otlp_trace(trace, incoming = [])
+      synthetic = ActiveAgents::Telemetry::OTLP::Assembler::SYNTHETIC
+      known = Array(trace["spans"]).reject { |span| span.dig("attributes", synthetic) }.index_by { |span| span["span_id"] }
+      parents = known.values.filter_map { |span| span["source_parent_span_id"] }.to_set
+      candidates = Array(incoming).reject { |span| span.dig("attributes", synthetic) }
+      parents_first, others = candidates.partition { |span| parents.include?(span["span_id"]) }
+      (parents_first + others).each do |span|
+        id = span["span_id"]
+        known[id] = span if known.key?(id) || known.size < MAX_OTLP_SPANS
+      end
+
+      retained = known.values.first(MAX_OTLP_SPANS)
+      assembled = ActiveAgents::Telemetry::OTLP::Assembler.assemble(trace.merge("spans" => retained))
+      return assembled if assembled["spans"].size <= MAX_OTLP_SPANS
+
+      # Disconnected spans still need a stand-in. Rebuild the tree after
+      # reserving that slot so parent links and totals describe retained data.
+      ActiveAgents::Telemetry::OTLP::Assembler.assemble(trace.merge("spans" => retained.take(MAX_OTLP_SPANS - 1)))
     end
 
     # Whether this trace arrived over OpenTelemetry's protocol.
@@ -346,14 +368,8 @@ module ActionAgent
     # @return [self]
     def absorb_otlp_spans!(incoming)
       with_lock do
-        known = Array(spans).to_h { |span| [ span["span_id"], true ] }
-        room = [ MAX_OTLP_SPANS - known.size, 0 ].max
-        fresh = Array(incoming).reject { |span| known[span["span_id"]] }.first(room)
-        replaced = Array(incoming).select { |span| known[span["span_id"]] }
-
-        merged = ActiveAgents::Telemetry::OTLP::Assembler.merge(
-          { "trace_id" => trace_id, "service_name" => service_name, "spans" => spans },
-          replaced + fresh
+        merged = self.class.bounded_otlp_trace(
+          { "trace_id" => trace_id, "service_name" => service_name, "spans" => spans }, incoming
         )
         update!(
           spans: merged["spans"],

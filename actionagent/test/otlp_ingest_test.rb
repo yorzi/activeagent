@@ -225,4 +225,42 @@ class OtlpIngestTest < ActionDispatch::IntegrationTest
     assert_equal [ "gpt-4o-2024-08-06", "gpt-4o" ], interaction[:generations].map { |generation| generation[:model] }
     assert_equal [ 15, 0 ], interaction[:generations].map { |generation| generation.dig(:tokens, :thinking) }
   end
+
+  test "initial fixture observes the three-span test limit" do
+    stub_const(ActionAgent::TelemetryTrace, :MAX_OTLP_SPANS, 3) do
+      post "/activeagents/api/traces", params: fixture("batch.bin.gz"), headers: PROTOBUF.merge("Content-Encoding" => "gzip")
+      assert_response :ok
+      assert_operator stored.spans.size, :<=, 3
+    end
+  end
+
+  test "real root replaces the stand-in at capacity" do
+    stub_const(ActionAgent::TelemetryTrace, :MAX_OTLP_SPANS, 4) do
+      [ 1, 2, 3 ].each { |i| post "/activeagents/api/traces", params: fixture("streamed_#{i}.bin"), headers: PROTOBUF }
+      assert_equal true, stored.root_span.dig("attributes", "otel.synthetic_root")
+      assert_equal 4, stored.spans.size
+      post "/activeagents/api/traces", params: fixture("streamed_5.bin"), headers: PROTOBUF
+      assert_response :ok
+      assert_equal AGENT_SPAN, stored.root_span["span_id"]
+      assert_equal 4, stored.spans.size
+      assert stored.spans.excluding(stored.root_span).all? { |span| span["parent_span_id"] == AGENT_SPAN }
+    end
+  end
+  test "the production span limit applies to the assembled initial trace and later retries" do
+    limit = ActionAgent::TelemetryTrace::MAX_OTLP_SPANS
+    [ limit - 1, limit, limit + 1 ].each do |count|
+      trace_id = SecureRandom.hex(16)
+      spans = Array.new(count) do |index|
+        { "span_id" => index.to_s, "source_parent_span_id" => ("0" unless index.zero?), "attributes" => {} }
+      end
+      trace = ActiveAgents::Telemetry::OTLP::Assembler.assemble({ "trace_id" => trace_id, "spans" => spans })
+      row = ActionAgent::TelemetryTrace.ingest_otlp(trace, { "protocol" => "otlp" })
+      assert_equal [ count, limit ].min, row.spans.size
+      update = spans[1].merge("name" => "updated child")
+      row.absorb_otlp_spans!([ update ])
+      assert_equal [ count, limit ].min, row.reload.spans.size
+      assert_equal "updated child", row.spans.find { |span| span["span_id"] == "1" }["name"]
+      assert_equal 1, row.spans.count { |span| !span["parent_span_id"] }
+    end
+  end
 end
