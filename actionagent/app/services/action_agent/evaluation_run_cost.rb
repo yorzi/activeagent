@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "active_agent/evals/trial_costs"
+
 module ActionAgent
   # What an evaluation run cost, worked out from everything the run and its
   # results recorded, so that no cost shows blank where tokens exist.
@@ -449,9 +451,11 @@ module ActionAgent
           "total" => total_of(cost, judge_cost),
           "estimated" => parts.any? { |entry| entry["cost_source"] == "estimated" || entry.dig("judge_usage", "estimated") } ||
                          (costs.any? && costs.size < parts.size),
-          "models" => cohort.to_h do |row|
-            entry = entries[row.id.to_s]
-            [ label_for(row), { "cost" => entry["cost"], "judge_cost" => entry.dig("judge_usage", "cost"), "cost_source" => entry["cost_source"] } ]
+          "models" => cohort.group_by { |row| label_for(row) }.transform_values do |trials|
+            ActiveAgent::Evals::TrialCosts.sum(trials.map do |row|
+              entry = entries.fetch(row.id.to_s)
+              { "cost" => entry["cost"], "judge_cost" => entry.dig("judge_usage", "cost"), "cost_source" => entry["cost_source"] }
+            end)
           end
         } ]
       end

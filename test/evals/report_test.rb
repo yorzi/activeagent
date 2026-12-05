@@ -548,6 +548,17 @@ class EvalsReportTest < ActiveSupport::TestCase
     assert_equal [ 2, 0, 1, 0.02433, 0.0015, 1 ], summary[llama.label].values_at("priced", "reported", "estimated", "cost", "judge_cost", "judge_calls")
   end
 
+
+  test "model cost sums answer and judge costs across trials while retaining unknown costs" do
+    trials = [ 0.001, 0.002, nil ].map.with_index do |cost, index|
+      result(scenario, gpt, replay(cost: cost, metadata: { "judge_usage" => { "calls" => 1, "cost" => 0.0005 } }), trial: index + 1)
+    end
+    model = Report.new(results: trials, models: [ gpt ]).scenario_costs.fetch("s_1").fetch("models").fetch(gpt.label)
+
+    assert_in_delta 0.003, model.fetch("cost")
+    assert_in_delta 0.0015, model.fetch("judge_cost")
+    assert_equal "estimated", model.fetch("cost_source")
+  end
   def test_scenario_costs_sum_each_scenario_across_models_with_the_judge_apart
     costs = costed_report.scenario_costs
 

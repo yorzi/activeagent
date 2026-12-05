@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "trial_costs"
+
 module ActiveAgent
   module Evals
     # The outcome of one evaluation run: every scenario × model Result, a summary
@@ -225,9 +227,11 @@ module ActiveAgent
             "total" => cost.nil? && judge_cost.nil? ? nil : (cost.to_f + judge_cost.to_f).round(6),
             "estimated" => cohort.any? { |result| result.estimated_cost? || (result.replay.cost.nil? && costs.any?) } ||
                            cohort.any? { |result| estimated_usage?(result.judge_usage) },
-            "models" => cohort.to_h do |result|
-              [ result.label, { "cost" => result.replay.cost&.to_f, "judge_cost" => result.judge_usage&.dig("cost")&.to_f,
-                                "cost_source" => result.cost_source } ]
+            "models" => cohort.group_by(&:label).transform_values do |trials|
+              TrialCosts.sum(trials.map do |result|
+                { "cost" => result.replay.cost&.to_f, "judge_cost" => result.judge_usage&.dig("cost")&.to_f,
+                  "cost_source" => result.cost_source }
+              end)
             end
           } ]
         end

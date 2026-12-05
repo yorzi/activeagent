@@ -367,4 +367,13 @@ class ActionAgentEvaluationRunCostTest < ActiveSupport::TestCase
       end
     end
   end
+  test "dashboard cost breakdown adds trials for each model" do
+    run = imported_run(suite)
+    result(run, "s1", cost: 0.001, diagnosis: { "_trial" => 1 })
+    result(run, "s1", cost: 0.002, diagnosis: { "_trial" => 2 })
+
+    scenario = run.cost_breakdown.costs.fetch("scenarios").fetch("s1")
+    assert_in_delta 0.003, scenario.fetch("cost")
+    assert_equal scenario.fetch("cost"), scenario.fetch("models").values.sole.fetch("cost")
+  end
 end
