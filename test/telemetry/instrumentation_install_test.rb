@@ -24,6 +24,35 @@ class InstrumentationInstallTest < ActiveSupport::TestCase
     ActiveAgent::Base.ancestors.any? { |m| m.name.to_s.include?("GenerationInstrumentation") }
   end
 
+  test "a reset sends subsequent traces to the new store" do
+    first, second = [], []
+    [ first, second ].each do |store|
+      ActiveAgent::Telemetry.reset_configuration!
+      ActiveAgent::Telemetry.configure do |config|
+        config.enabled = true
+        config.async = false
+        config.local_store = ->(trace, _) { store << trace }
+      end
+      ActiveAgent::Telemetry.trace("test") { |span| span.set_status(:ok) }
+      ActiveAgent::Telemetry.flush
+    end
+
+    assert_equal 1, first.size
+    assert_equal 1, second.size
+  ensure
+    ActiveAgent::Telemetry.shutdown
+  end
+
+  test "shutdown releases the tracer for subsequent use" do
+    tracer = ActiveAgent::Telemetry.tracer
+    ActiveAgent::Telemetry.shutdown
+    ActiveAgent::Telemetry.shutdown
+
+    refute_same tracer, ActiveAgent::Telemetry.tracer
+  ensure
+    ActiveAgent::Telemetry.shutdown
+  end
+
   test "enabling telemetry after boot installs instrumentation" do
     ActiveAgent::Telemetry.configure do |config|
       config.enabled = true

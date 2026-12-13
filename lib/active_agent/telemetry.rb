@@ -107,6 +107,7 @@ module ActiveAgent
       #
       # @return [Configuration] New default configuration
       def reset_configuration!
+        shutdown
         @configuration = Configuration.new
       end
 
@@ -164,7 +165,9 @@ module ActiveAgent
       #
       # @return [void]
       def shutdown
-        tracer.shutdown if @tracer
+        current = @tracer
+        @tracer = nil
+        current&.shutdown
       end
     end
 
