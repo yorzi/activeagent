@@ -67,6 +67,7 @@ module ActiveAgent
           def initialize(**params)
             # Step 1: Extract stream flag
             @stream = params[:stream]
+            @explicit_params = params.keys
 
             # Step 2: Apply defaults
             params = apply_defaults(params)
@@ -97,7 +98,7 @@ module ActiveAgent
             openai_hash = Transforms.gem_to_hash(__getobj__)
 
             # Merge with Ollama-specific params
-            Transforms.cleanup_serialized_request(openai_hash, @ollama_params, DEFAULTS, __getobj__)
+            Transforms.cleanup_serialized_request(openai_hash, @ollama_params, DEFAULTS, __getobj__, explicit: @explicit_params)
           end
 
           # @return [Array<Hash>, nil]

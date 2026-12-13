@@ -406,6 +406,22 @@ module Providers
           assert_equal 0.9, result[:temperature]
         end
 
+        test "explicit default values take precedence over conflicting options" do
+          request = ActiveAgent::Providers::Ollama::Chat::Request.new(
+            model: "llama3",
+            messages: "hi",
+            temperature: 1,
+            presence_penalty: 0,
+            options: { "temperature" => 0.2, presence_penalty: 0.5, top_p: 0.7 }
+          )
+
+          result = request.serialize
+
+          assert_equal 1, result[:temperature]
+          assert_equal 0, result[:presence_penalty]
+          assert_equal 0.7, result[:top_p]
+        end
+
         test "request serialize maps options and format" do
           request = ActiveAgent::Providers::Ollama::Chat::Request.new(
             model: "llama3",

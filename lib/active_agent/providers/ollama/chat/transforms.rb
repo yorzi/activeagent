@@ -79,7 +79,10 @@ module ActiveAgent
             # @param defaults [Hash] default values to remove
             # @param gem_object [Object] original gem object
             # @return [Hash] cleaned and merged request hash
-            def cleanup_serialized_request(openai_hash, ollama_params, defaults, gem_object)
+            def cleanup_serialized_request(openai_hash, ollama_params, defaults, gem_object, explicit: [])
+              overrides = ollama_params[:options].to_h.symbolize_keys.keys.filter_map { |key| OPENAI_COMPATIBLE_OPTIONS[key] }
+              defaults = defaults.except(*(explicit & overrides))
+
               # Start with OpenAI cleanup
               cleaned = OpenAI::Chat::Transforms.cleanup_serialized_request(openai_hash, defaults, gem_object)
 
