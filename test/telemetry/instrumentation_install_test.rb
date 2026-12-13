@@ -24,6 +24,27 @@ class InstrumentationInstallTest < ActiveSupport::TestCase
     ActiveAgent::Base.ancestors.any? { |m| m.name.to_s.include?("GenerationInstrumentation") }
   end
 
+  class EmbeddingAgent
+    prepend ActiveAgent::Telemetry::Instrumentation::GenerationInstrumentation
+
+    def prompt_provider_klass = Struct.new(:tag_name).new("chat")
+    def embed_provider_klass = Struct.new(:tag_name).new("embeddings")
+    def process_embed = :embedded
+  end
+
+  test "embedding spans identify the embedding provider" do
+    ActiveAgent::Telemetry.configure do |config|
+      config.enabled = true
+      config.local_storage = true
+    end
+    span = ActiveAgent::Telemetry::Span.new("embed", trace_id: "test")
+    ActiveAgent::Telemetry.stub(:trace, ->(*, &block) { block.call(span) }) do
+      assert_equal :embedded, EmbeddingAgent.new.process_embed
+    end
+
+    assert_equal "embeddings", span.attributes["agent.provider"]
+  end
+
   test "enabling telemetry after boot installs instrumentation" do
     ActiveAgent::Telemetry.configure do |config|
       config.enabled = true

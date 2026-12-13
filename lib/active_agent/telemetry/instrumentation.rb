@@ -284,7 +284,7 @@ module ActiveAgent
           Telemetry.trace("#{self.class.name}.embed", span_type: :embedding) do |span|
             span.set_attribute("agent.class", self.class.name)
             span.set_attribute("agent.action", "embed")
-            span.set_attribute("agent.provider", provider_name)
+            span.set_attribute("agent.provider", provider_name(:embed))
 
             begin
               result = super
@@ -354,8 +354,8 @@ module ActiveAgent
           "#{text[0, TELEMETRY_ATTRIBUTE_MAX_CHARS]}… (truncated, #{text.length} chars total)"
         end
 
-        def provider_name
-          klass = prompt_provider_klass
+        def provider_name(operation = :prompt)
+          klass = operation == :embed ? embed_provider_klass : prompt_provider_klass
           klass.respond_to?(:tag_name) ? klass.tag_name : "unknown"
         rescue StandardError
           "unknown"
