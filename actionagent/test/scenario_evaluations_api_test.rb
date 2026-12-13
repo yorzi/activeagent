@@ -49,6 +49,19 @@ class ActionAgentScenarioEvaluationsApiTest < ActionDispatch::IntegrationTest
     assert_equal %w[order_lookup live_volume help_cancel], evaluation.scenarios.ordered.map(&:key)
   end
 
+  test "invalid flat expectations return an import error without creating an evaluation" do
+    agent = create_agent
+    text = [ { prompt: "Find the order", expectations: "ready" } ].to_json
+
+    assert_no_difference -> { agent.evaluations.count } do
+      post "/activeagents/api/evaluations", params: {
+        evaluation: { agent_id: agent.id, name: "Orders", scenarios_text: text, run: false }
+      }, as: :json
+    end
+    assert_response :unprocessable_entity
+    assert JSON.parse(response.body)["errors"].present?
+  end
+
   test "invalid YAML and fully excluded suites return an import error without creating a sampling evaluation" do
     agent = create_agent
     production = { suite: "live", groups: [ { key: "orders", scenarios: [

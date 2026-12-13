@@ -157,7 +157,10 @@ module ActiveAgent
         prompt = entry["prompt"] || entry["message"] || entry["input"] || entry["question"]
         return nil if prompt.blank?
 
-        expectations = (entry["expectations"] || entry["expect"] || {}).to_h.stringify_keys
+        expectations = entry["expectations"] || entry["expect"] || {}
+        raise ParseError, "scenario expectations must be an object" unless expectations.is_a?(Hash)
+
+        expectations = expectations.stringify_keys
         %w[tools contains not_contains].each do |field|
           expectations[field] = Array(entry[field]) if entry.key?(field)
           # A nested expectation written as one value ({ contains: "30" })

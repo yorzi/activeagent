@@ -6,6 +6,16 @@ require_relative "evals_test_support"
 class EvalsScenarioParserTest < ActiveSupport::TestCase
   SUPPORT_SUITE = File.expand_path("fixtures/support_suite.yml", __dir__)
 
+  def test_flat_scenario_expectations_must_be_an_object
+    %w[expectations expect].each do |key|
+      text = [ { "prompt" => "Find the order", key => "ready" } ].to_json
+      error = assert_raises(ActiveAgent::Evals::ScenarioParser::ParseError) do
+        ActiveAgent::Evals::ScenarioParser.scenarios(text)
+      end
+      assert_equal "scenario expectations must be an object", error.message
+    end
+  end
+
   def test_yaml_suite_import_retains_catalog_metadata_and_expectations
     parsed = ActiveAgent::Evals::ScenarioParser.scenarios(File.read(SUPPORT_SUITE))
 
