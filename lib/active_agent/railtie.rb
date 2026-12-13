@@ -59,11 +59,7 @@ module ActiveAgent
       # Also support Rails config.active_agent.telemetry
       if options.telemetry.present?
         ActiveAgent::Telemetry.configure do |config|
-          config.enabled = options.telemetry[:enabled] if options.telemetry.key?(:enabled)
-          config.endpoint = options.telemetry[:endpoint] if options.telemetry.key?(:endpoint)
-          config.api_key = options.telemetry[:api_key] if options.telemetry.key?(:api_key)
-          config.sample_rate = options.telemetry[:sample_rate] if options.telemetry.key?(:sample_rate)
-          config.service_name = options.telemetry[:service_name] if options.telemetry.key?(:service_name)
+          config.load_from_hash(options.telemetry)
         end
       end
 

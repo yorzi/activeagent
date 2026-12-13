@@ -24,6 +24,27 @@ class InstrumentationInstallTest < ActiveSupport::TestCase
     ActiveAgent::Base.ancestors.any? { |m| m.name.to_s.include?("GenerationInstrumentation") }
   end
 
+  test "the Railtie forwards storage and capture options alongside the service name" do
+    options = Rails.application.config.active_agent
+    original = options.telemetry
+    options.telemetry = ActiveSupport::OrderedOptions.new
+    options.telemetry.service_name = "example"
+    options.telemetry.local_storage = true
+    options.telemetry.capture_bodies = false
+    options.telemetry.batch_size = 7
+
+    initializer = ActiveAgent::Railtie.initializers.find { |item| item.name == "active_agent.set_configs" }
+    initializer.run(Rails.application)
+
+    config = ActiveAgent::Telemetry.configuration
+    assert_equal "example", config.service_name
+    assert config.local_storage?
+    refute config.capture_bodies
+    assert_equal 7, config.batch_size
+  ensure
+    options.telemetry = original
+  end
+
   test "enabling telemetry after boot installs instrumentation" do
     ActiveAgent::Telemetry.configure do |config|
       config.enabled = true
