@@ -165,7 +165,7 @@ module ActionAgent
     end
 
     def agent_name
-      (agent.agent_class_name.presence || agent.name).to_s.first(100)
+      (agent.agent_class_name.presence || run.recorded_agent_name).to_s.first(100)
     end
 
     def suite

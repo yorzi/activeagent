@@ -971,6 +971,7 @@ module ActionAgent
       scores["_criteria"] = sample_criteria.as_json
       record_gates(scores, report, run.pass_thresholds)
       scores["_metadata"] = report.metadata
+      scores["_agent_name"] = @evaluation.agent.name
       scores["_judge_label"] = report.judge_label || report.judge&.label
       # The judge's own spend, apart from the replays' (which the results
       # carry and EvaluationRun#usage sums). A host adapter that runs its own

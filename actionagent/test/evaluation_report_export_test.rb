@@ -181,6 +181,28 @@ class EvaluationReportExportTest < ActionDispatch::IntegrationTest
     assert_response :not_found, "the id alone does not name the run"
   end
 
+  test "a completed scenario report survives a dashboard agent rename" do
+    evaluation = dashboard_run.evaluation
+    run = evaluation.run!
+    run_id = ActionAgent::EvaluationReportExport.run_id_for(run)
+    export(run_id)
+    assert_response :ok
+    original = json_response
+    assert_equal "Assistant", original["agent_name"]
+
+    evaluation.agent.update!(name: "Assistant Two")
+    export(run_id)
+    assert_equal original, json_response
+    assert_no_difference -> { ActionAgent::EvaluationRun.count } do
+      publish(original)
+    end
+    assert_response :ok
+    assert_equal true, json_response["duplicate"]
+
+    export(ActionAgent::EvaluationReportExport.run_id_for(evaluation.run!))
+    assert_equal "Assistant Two", json_response["agent_name"]
+  end
+
   test "a run_id with dots resolves without a format" do
     payload = envelope(run_id: "ci.2026.10.21")
     publish(payload)

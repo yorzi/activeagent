@@ -58,6 +58,10 @@ module ActionAgent
       Array(scores&.dig("_models")&.keys)
     end
 
+    def recorded_agent_name
+      scores&.dig("_agent_name") || evaluation.agent&.name
+    end
+
     def report_metadata
       value = scores&.dig("_metadata")
       value.is_a?(Hash) ? value : {}
@@ -334,7 +338,7 @@ module ActionAgent
         models: (selected.values & specs.values) + (specs.values - selected.values),
         metadata: {
           "evaluation" => evaluation.name,
-          "agent" => evaluation.agent&.name,
+          "agent" => recorded_agent_name,
           "run" => id,
           "finished" => completed_at&.iso8601,
           "sandbox" => sandbox_label
@@ -342,7 +346,7 @@ module ActionAgent
         verdict: recorded_verdict,
         judge_label: judge_label,
         tool_resolver: EvaluationToolResolver.new(evaluation.agent),
-        agent_name: evaluation.agent&.name,
+        agent_name: recorded_agent_name,
         links: links
       }
       judge_usage_run = breakdown ? breakdown.judge_usage_run : recorded_judge_usage_run
