@@ -146,6 +146,7 @@ module ActionAgent
       snapshot = version.configuration_snapshot.to_h.stringify_keys
       configuration = SCORED.to_h { |key| [ key, snapshot[key] ] }
       configuration["approval_required_tools"] = Array(configuration["approval_required_tools"])
+      configuration["instruction_sets"] = Array(snapshot["instruction_sets"]).filter_map { |set| Agent::INSTRUCTION_SET_GUIDANCE[set.to_s] }
       configuration
     end
   end

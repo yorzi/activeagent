@@ -34,6 +34,26 @@ class ActionAgentEvaluationStandingTest < ActiveSupport::TestCase
     assert standing.counted?
   end
 
+  test "changing the instruction set guidance makes the previous run stale" do
+    evaluation = build
+    complete_run(evaluation)
+    agent = evaluation.agent
+    original = agent.composed_instructions_for("ask")
+
+    agent.update!(instruction_sets: [ "unrecognized" ])
+    assert_equal original, agent.composed_instructions_for("ask")
+    assert_equal "current", ActionAgent::EvaluationStanding.new(evaluation.reload).standing
+
+    agent.update!(instruction_sets: [ "ruby" ])
+    assert_not_equal original, agent.composed_instructions_for("ask")
+    standing = ActionAgent::EvaluationStanding.new(evaluation.reload)
+    assert_equal "stale", standing.standing
+    assert_not standing.counted?
+
+    complete_run(evaluation)
+    assert_equal "current", ActionAgent::EvaluationStanding.new(evaluation.reload).standing
+  end
+
   test "a model-facing edit makes an earlier run stale, an appearance edit does not" do
     evaluation = build
     run = complete_run(evaluation)
