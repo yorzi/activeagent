@@ -179,6 +179,21 @@ class EvaluationFixesApiTest < ActionDispatch::IntegrationTest
                     "| lookup / mock/mock-model (trial 2) | passed | failed |"
   end
 
+  test "verification preserves the scored provider for the selected model" do
+    label = "anthropic/claude-sonnet-4.5"
+    scored = { "label" => label, "provider" => "openrouter", "model" => label }
+    @run.update!(selection: { "models" => [ scored, { "label" => "other", "provider" => "mock", "model" => "other" } ] })
+    fix = ActionAgent::EvaluationFix.new(@run, @item)
+    session = ActionAgent::CodeSession.create!(sandbox_session: @sandbox, prompt: fix.prompt, evaluation_run: @run,
+      fix_item: fix.item.merge("models" => [ label ]), status: :succeeded, diff: "diff --git a/x b/x")
+
+    ActionAgent::VerifyEvaluationFixJob.perform_now(session.id)
+
+    assert_nil session.reload.verification_error
+    specs = ActiveAgent::Evals::ModelSpec.parse_all(session.verification_run.selection.fetch("models"), default_provider: "mock")
+    assert_equal [ scored ], specs.map(&:to_h)
+  end
+
   test "verification refuses changed scenario definitions" do
     fix = ActionAgent::EvaluationFix.new(@run, @item)
     session = ActionAgent::CodeSession.create!(sandbox_session: @sandbox, prompt: fix.prompt, evaluation_run: @run,

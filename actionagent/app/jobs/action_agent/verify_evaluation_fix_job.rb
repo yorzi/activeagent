@@ -22,7 +22,7 @@ module ActionAgent
         EvaluationFix.check_scenarios!(session.evaluation_run.evaluation, session.fix_item)
         owner = session.evaluation_run.evaluation.agent.owner
         raise "The sandbox is no longer available to the agent" unless SandboxSession.runtime_server_entry(sandbox.runtime_server_key, owner: owner)
-        selection = { "sandbox_id" => sandbox.session_id, "keys" => session.fix_item.fetch("scenario_keys"), "models" => session.fix_item.fetch("models") }
+        selection = { "sandbox_id" => sandbox.session_id, "keys" => session.fix_item.fetch("scenario_keys"), "models" => verification_models(session) }
         selection["browser"] = true if sandbox.browser_running?
         run = session.evaluation_run.evaluation.evaluation_runs.create!(status: :pending, selection: selection)
         session.update!(verification_run: run, verification_error: nil)
@@ -33,6 +33,13 @@ module ActionAgent
       message = SecretScrubber.scrub(error.message, session&.secrets).truncate(1000)
       run&.update!(status: :failed, error_message: message, completed_at: Time.current)
       session&.update!(verification_error: message)
+    end
+
+    private
+
+    def verification_models(session)
+      saved = Array(session.evaluation_run.selection["models"]).grep(Hash).index_by { |spec| spec["label"].presence || spec["model"] }
+      session.fix_item.fetch("models").map { |label| saved.fetch(label, label) }
     end
   end
 end
