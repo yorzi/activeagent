@@ -76,7 +76,8 @@ module ActiveAgent
                   normalized = normalize_message(msg)
 
                   # Don't merge tool messages - each needs its own tool_call_id
-                  if grouped.empty? || grouped.last.role != normalized.role || normalized.role.to_s == "tool"
+                  if grouped.empty? || grouped.last.role != normalized.role || normalized.role.to_s == "tool" ||
+                      grouped.last[:tool_calls].present? || normalized[:tool_calls].present?
                     grouped << normalized
                   else
                     # Merge consecutive same-role messages

@@ -227,6 +227,21 @@ module Providers
           assert_equal "call_1", result[1][:tool_calls][0][:id]
         end
 
+        test "serialization preserves tool calls next to assistant text" do
+          call = { id: "call_1", type: "function", function: { name: "weather", arguments: "{}" } }
+          messages = [
+            { role: "assistant", content: "Let me check." },
+            { role: "assistant", content: nil, tool_calls: [ call ] },
+            { role: "assistant", content: "Checking." }
+          ]
+          request = ActiveAgent::Providers::Ollama::Chat::Request.new(model: "llama3", messages: messages)
+
+          result = request.serialize[:messages]
+
+          assert_equal 3, result.size
+          assert_equal "call_1", result[1][:tool_calls].first[:id]
+        end
+
         test "group_same_role_messages returns empty array for nil" do
           assert_equal [], transforms.group_same_role_messages(nil)
         end
