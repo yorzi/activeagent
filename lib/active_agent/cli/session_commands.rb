@@ -81,11 +81,15 @@ module ActiveAgent
         { "ok" => false, "error" => e.message }
       end
 
-      # The facade's serverInfo, which an accepted key gets back.
+      # The facade's serverInfo, which an accepted key gets back. A reply
+      # without one is not the dashboard's initialize, so it verifies nothing.
       def mcp_initialize(client)
         result = client.mcp("initialize", protocolVersion: MCP_PROTOCOL_VERSION, capabilities: {},
                                           clientInfo: { name: "activeagent-cli", version: self.class.version })
-        result.is_a?(Hash) ? result["serverInfo"] : nil
+        server = result["serverInfo"] if result.is_a?(Hash)
+        raise Error.new("initialize failed: #{client.mcp_endpoint} answered without serverInfo") unless server.is_a?(Hash)
+
+        server
       end
 
       def prompt_for_key

@@ -155,6 +155,36 @@ class ActiveAgentCLITest < Minitest::Test
     refute File.exist?(@credentials)
   end
 
+  def test_login_refuses_an_initialize_reply_without_server_info
+    cli("login", "--url", URL, "--key", "aa_old", "--no-verify", env: {})
+    stored = File.read(@credentials)
+
+    [ { result: nil }, {}, { result: [] }, { result: "ok" }, { result: {} }, { result: { serverInfo: nil } } ].each do |reply|
+      stub_request(:post, MCP).to_return(status: 200, body: { jsonrpc: "2.0", id: 1 }.merge(reply).to_json,
+                                         headers: { "Content-Type" => "application/json" })
+
+      code, out, err = cli("login", "--url", URL, "--key", KEY, "--json", env: {})
+
+      assert_equal CLI::EXIT_FAILURE, code, "#{reply.to_json}: #{out}"
+      assert_includes err, "initialize"
+      assert_equal stored, File.read(@credentials), "#{reply.to_json} kept the stored profile"
+    end
+  end
+
+  def test_status_fails_when_initialize_answers_without_server_info
+    stub_rpc("initialize", nil)
+    stub_request(:post, REPORTS).with(headers: { "Authorization" => "Bearer #{INGEST_KEY}" }, body: "{}")
+      .to_return(status: 422, body: { error: "version must be 1" }.to_json)
+
+    code, out, = cli("status", "--json")
+
+    assert_equal CLI::EXIT_FAILURE, code
+    status = JSON.parse(out)
+    assert_equal false, status.dig("checks", "dashboard", "ok")
+    assert_includes status.dig("checks", "dashboard", "error"), "initialize"
+    assert status.dig("checks", "collector", "ok")
+  end
+
   def test_the_environment_overrides_the_stored_profile
     stub_rpc("initialize", serverInfo: {})
     cli("login", "--url", "https://old.example.test/activeagents", "--key", "aa_old", "--no-verify", env: {})
