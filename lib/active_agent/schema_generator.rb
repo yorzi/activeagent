@@ -499,10 +499,10 @@ module ActiveAgent
                 # An array, such as a has_many, is limited by its item count.
                 min_key, max_key = schema[:properties][attribute.to_sym][:type] == "array" ? [ :min_items, :max_items ] : [ :min_length, :max_length ]
 
-                if validator.options[:minimum]
+                if validator.options[:minimum].is_a?(Integer)
                   schema[:properties][attribute.to_sym][min_key] = validator.options[:minimum]
                 end
-                if validator.options[:maximum]
+                if validator.options[:maximum].is_a?(Integer)
                   schema[:properties][attribute.to_sym][max_key] = validator.options[:maximum]
                 end
               when ActiveModel::Validations::NumericalityValidator

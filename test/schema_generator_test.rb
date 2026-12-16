@@ -143,6 +143,7 @@ class SchemaGeneratorTest < ActiveSupport::TestCase
     attribute :discount,     :integer
     attribute :quantity,     :integer
 
+    validates :code,         length: { minimum: :shortest_code, maximum: ->(_record) { 10 } }
     validates :code,         format: { with: ->(_record) { /\A[A-Z]+\z/ } }
     validates :rating,       inclusion: { in: 1..5 }
     validates :weight,       inclusion: { in: 0.5...2.0 }
