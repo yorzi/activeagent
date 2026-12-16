@@ -84,7 +84,10 @@ module ActiveAgent
         interval = DEFAULT_POLL_INTERVAL
         argv = parse(argv, "evals run EVALUATION [--models a,b] [--wait] [--min-pass-rate 0.8]") do |p|
           p.on("--models LIST", "Candidate models to compare, comma-separated") { |v| arguments[:models] = list_option(v) }
-          p.on("--keys LIST", "Replay only these scenario keys, comma-separated") { |v| arguments[:keys] = list_option(v) }
+          p.on("--keys LIST", "Replay only these scenario keys, comma-separated") do |v|
+            arguments[:keys] = list_option(v)
+            raise Error.new("--keys names no scenario; omit it to replay every enabled scenario", exit_code: EXIT_USAGE) if arguments[:keys].empty?
+          end
           p.on("--group GROUP", "Replay only this scenario group") { |v| arguments[:group] = v }
           p.on("--sandbox ID", "Replay against this ready checkout sandbox") { |v| arguments[:sandbox_id] = v }
           p.on("--wait", "Wait for the run to finish; fail (exit #{EXIT_GATE}) when it failed or missed a pass gate") { wait = true }

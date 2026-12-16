@@ -254,6 +254,26 @@ class ActiveAgentCLITest < Minitest::Test
     assert_includes out, "Status: pending"
   end
 
+  def test_evals_run_sends_the_requested_scenario_keys
+    stub_tool("evaluations_run", run_payload("pending"), arguments: { "evaluation_id" => 7, "keys" => [ "refund", "cancel" ] })
+
+    code, out, = cli("evals", "run", "7", "--keys", " refund , cancel ")
+
+    assert_equal 0, code, out
+  end
+
+  def test_evals_run_refuses_keys_that_name_no_scenario
+    run = stub_tool("evaluations_run", run_payload("pending"))
+
+    [ ",", " , ", "" ].each do |keys|
+      code, _, err = cli("evals", "run", "7", "--keys", keys)
+
+      assert_equal CLI::EXIT_USAGE, code, "--keys #{keys.inspect}"
+      assert_includes err, "--keys"
+    end
+    assert_not_requested run
+  end
+
   def test_evals_run_waits_and_passes_the_gate
     stub_tool("evaluations_run", run_payload("pending"))
     stub_tool("evaluation_runs_get", run_payload("running", evaluated: 1), run_payload("complete", passed: 9, evaluated: 10),
