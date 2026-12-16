@@ -126,6 +126,26 @@ class DelegationTest < ActiveSupport::TestCase
     end
   end
 
+  class InstructedClassifierAgent < ApplicationAgent
+    generate_with :mock, model: "mock-model", instructions: "Answer as a strict classifier."
+
+    delegation :classify, description: "Classify a document" do
+      string :text, required: true, description: "Document text"
+    end
+
+    delegation :classify_briefly, description: "Classify a document in one word" do
+      string :text, required: true, description: "Document text"
+    end
+
+    def classify(text:)
+      prompt(message: text)
+    end
+
+    def classify_briefly(text:)
+      prompt(message: text, instructions: "Answer in one word.")
+    end
+  end
+
   class ResearchAgent < ApplicationAgent
     generate_with :mock, model: "mock-model"
 
@@ -736,6 +756,40 @@ class DelegationTest < ActiveSupport::TestCase
     assert_equal SummarizerAgent.name, resolved.name, "view lookup follows the class name"
     assert_equal SummarizerAgent.name.underscore, resolved.new.agent_name
     assert_equal "Mock", SummarizerAgent.prompt_options[:service], "the sub-agent's own provider is untouched"
+  end
+
+  test "a provider swap keeps the sub-agent's own instructions" do
+    [ :openai, :mock, { provider: :mock } ].each do |backend|
+      resolved = Class.new(ApplicationAgent) do
+        delegate_to InstructedClassifierAgent, only: :classify, backend: backend
+      end.delegations[:classify].resolved_agent_class
+
+      assert_not_equal InstructedClassifierAgent, resolved
+      assert_equal "Answer as a strict classifier.", resolved.prompt_options[:instructions], backend.inspect
+    end
+    assert_equal "Answer as a strict classifier.", InstructedClassifierAgent.prompt_options[:instructions]
+
+    uninstructed = Class.new(ApplicationAgent) do
+      delegate_to SummarizerAgent, only: :summarize, backend: :openai
+    end.delegations[:summarize].resolved_agent_class
+    assert_not uninstructed.prompt_options.key?(:instructions), "a sub-agent without instructions gets none"
+  end
+
+  test "a delegated call on a swapped provider sends the sub-agent's instructions" do
+    instructions = lambda do |action, backend|
+      definition = Class.new(ApplicationAgent) do
+        delegate_to InstructedClassifierAgent, only: action, backend: backend
+      end.delegations[action]
+      agent = definition.resolved_agent_class.new
+      agent.process(action, text: "Invoice overdue")
+      definition.backend.apply(agent)
+      agent.send(:prepare_prompt_parameters)[:instructions]
+    end
+
+    assert_equal "Answer as a strict classifier.", instructions.call(:classify, :mock)
+    assert_equal "Answer in one word.", instructions.call(:classify_briefly, :mock), "the action's own instructions still win"
+    assert_equal "Call-site instructions.", instructions.call(:classify, { provider: :mock, instructions: "Call-site instructions." }),
+                 "the delegation site still wins"
   end
 
   test "the swapped class is built once and reused" do

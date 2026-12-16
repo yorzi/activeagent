@@ -95,6 +95,7 @@ module ActiveAgent
       def build_agent_class(agent_class)
         backend_provider = provider
         inherited_name   = agent_class.name
+        parent_options   = agent_class.prompt_options || {}
 
         Class.new(agent_class) do
           # Keep the parent's identity so `agent_name`, and therefore view
@@ -102,6 +103,9 @@ module ActiveAgent
           define_singleton_method(:name) { inherited_name }
 
           generate_with backend_provider
+          # generate_with never inherits a parent's instructions. The swap
+          # changes only what serves the sub-agent, so they come along.
+          prompt_options[:instructions] = parent_options[:instructions] if parent_options.key?(:instructions)
         end
       end
     end
