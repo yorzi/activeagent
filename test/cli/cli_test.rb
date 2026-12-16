@@ -619,6 +619,27 @@ class ActiveAgentCLITest < Minitest::Test
     assert_equal "support", JSON.parse(cli("catalogs", "export", "shop", "--product", "support", "--format", "json", "--json")[1])["product"]
   end
 
+  def test_catalogs_export_with_json_still_writes_the_output_file
+    stub_tool("catalogs_export", { catalog: { key: "shop" }, format: "json", document: "{\n  \"catalog\": \"shop\"\n}" },
+              arguments: { "catalog" => "shop", "format" => "json" })
+    stub_tool("catalogs_export", { catalog: { key: "shop" }, format: "yaml", document: "catalog: shop\nproducts: []\n" },
+              arguments: { "catalog" => "shop", "format" => "yaml" })
+
+    json_path = File.join(@dir, "shop.json")
+    File.write(json_path, "stale\n")
+    code, out, err = cli("catalogs", "export", "shop", "-o", json_path, "--json")
+    assert_equal 0, code, err
+    assert_equal "", err
+    assert_equal "{\n  \"catalog\": \"shop\"\n}\n", File.read(json_path)
+    assert_equal "json", JSON.parse(out)["format"], "standard output is still the tool's whole answer"
+
+    yaml_path = File.join(@dir, "shop.yml")
+    code, out, = cli("catalogs", "export", "shop", "--format", "yaml", "-o", yaml_path, "--json")
+    assert_equal 0, code
+    assert_equal "catalog: shop\nproducts: []\n", File.read(yaml_path)
+    assert_equal "yaml", JSON.parse(out)["format"]
+  end
+
   def test_agents_versions_lists_each_version_with_what_it_changed
     stub_tool("agents_versions", { agent: { id: 3, slug: "support", name: "Support", version_count: 2 },
                                    versions: [ { version_number: 2, created_at: "2026-10-22T10:00:00Z", created_by: "ops", release: true,

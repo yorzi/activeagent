@@ -99,6 +99,7 @@ module ActiveAgent
         arguments[:format] ||= output.to_s.end_with?(".json") ? "json" : "yaml"
         payload = client.tool("catalogs_export", arguments)
         if @options[:json]
+          write_output(payload["document"].to_s, output) if output
           @out.puts JSON.pretty_generate(payload)
           return EXIT_SUCCESS
         end
