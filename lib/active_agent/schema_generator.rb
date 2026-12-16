@@ -506,26 +506,38 @@ module ActiveAgent
                   schema[:properties][attribute.to_sym][max_key] = validator.options[:maximum]
                 end
               when ActiveModel::Validations::NumericalityValidator
-                if validator.options[:greater_than]
+                # A Proc or Symbol bound is resolved per record, so it has no
+                # fixed value to send.
+                if validator.options[:greater_than].is_a?(Numeric)
                   schema[:properties][attribute.to_sym][:exclusive_minimum] = validator.options[:greater_than]
                 end
-                if validator.options[:less_than]
+                if validator.options[:less_than].is_a?(Numeric)
                   schema[:properties][attribute.to_sym][:exclusive_maximum] = validator.options[:less_than]
                 end
-                if validator.options[:greater_than_or_equal_to]
+                if validator.options[:greater_than_or_equal_to].is_a?(Numeric)
                   schema[:properties][attribute.to_sym][:minimum] = validator.options[:greater_than_or_equal_to]
                 end
-                if validator.options[:less_than_or_equal_to]
+                if validator.options[:less_than_or_equal_to].is_a?(Numeric)
                   schema[:properties][attribute.to_sym][:maximum] = validator.options[:less_than_or_equal_to]
                 end
               when ActiveModel::Validations::InclusionValidator
-                if validator.options[:in]
-                  schema[:properties][attribute.to_sym][:enum] = validator.options[:in]
+                delimiter = validator.options[:in] || validator.options[:within]
+                if delimiter.is_a?(Range)
+                  # Rails checks a numeric range with cover?, so its bounds
+                  # are the constraint; other ranges are left out.
+                  if delimiter.begin.is_a?(Numeric)
+                    schema[:properties][attribute.to_sym][:minimum] = delimiter.begin
+                  end
+                  if delimiter.end.is_a?(Numeric)
+                    schema[:properties][attribute.to_sym][delimiter.exclude_end? ? :exclusive_maximum : :maximum] = delimiter.end
+                  end
+                elsif !delimiter.is_a?(Symbol) && !delimiter.respond_to?(:call)
+                  schema[:properties][attribute.to_sym][:enum] = delimiter
                 end
               when ActiveModel::Validations::FormatValidator
                 if validator.options[:with] == URI::MailTo::EMAIL_REGEXP
                   schema[:properties][attribute.to_sym][:format] = "email"
-                elsif validator.options[:with]
+                elsif validator.options[:with].is_a?(Regexp)
                   schema[:properties][attribute.to_sym][:pattern] = validator.options[:with].source
                 end
               end

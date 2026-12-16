@@ -123,6 +123,61 @@ class SchemaGeneratorTest < ActiveSupport::TestCase
     doc_example_output(json_schema)
   end
 
+  # Validations whose options are resolved per record, or are ranges, have
+  # no literal JSON Schema value.
+  class TestDynamicValidations
+    include ActiveModel::Model
+    include ActiveModel::Attributes
+    include ActiveModel::Validations
+    include ActiveAgent::SchemaGenerator
+
+    attribute :code,         :string
+    attribute :rating,       :integer
+    attribute :weight,       :float
+    attribute :level,        :integer
+    attribute :cap,          :integer
+    attribute :grade,        :string
+    attribute :tier,         :string
+    attribute :dynamic_role, :string
+    attribute :symbol_role,  :string
+    attribute :discount,     :integer
+    attribute :quantity,     :integer
+
+    validates :code,         format: { with: ->(_record) { /\A[A-Z]+\z/ } }
+    validates :rating,       inclusion: { in: 1..5 }
+    validates :weight,       inclusion: { in: 0.5...2.0 }
+    validates :level,        inclusion: { in: 1.. }
+    validates :cap,          inclusion: { in: ..10 }
+    validates :grade,        inclusion: { in: "a".."c" }
+    validates :tier,         inclusion: { within: %w[basic pro] }
+    validates :dynamic_role, inclusion: { in: ->(_record) { %w[a b] } }
+    validates :symbol_role,  inclusion: { in: :allowed_roles }
+    validates :discount,     numericality: { greater_than: :floor, less_than: ->(_record) { 100 },
+                                             greater_than_or_equal_to: ->(_record) { 0 }, less_than_or_equal_to: :ceiling }
+    validates :quantity,     numericality: { greater_than: 0, less_than_or_equal_to: 10 }
+  end
+
+  test "translates only the validation options that have a literal JSON Schema value" do
+    properties = TestDynamicValidations.to_json_schema[:schema][:properties]
+
+    assert_equal(
+      {
+        code:         { type: "string" },
+        rating:       { type: "integer", minimum: 1, maximum: 5 },
+        weight:       { type: "number", minimum: 0.5, exclusive_maximum: 2.0 },
+        level:        { type: "integer", minimum: 1 },
+        cap:          { type: "integer", maximum: 10 },
+        grade:        { type: "string" },
+        tier:         { type: "string", enum: [ "basic", "pro" ] },
+        dynamic_role: { type: "string" },
+        symbol_role:  { type: "string" },
+        discount:     { type: "integer" },
+        quantity:     { type: "integer", exclusive_minimum: 0, maximum: 10 }
+      },
+      properties
+    )
+  end
+
   test "agent can use schema generator for structured output" do
     # region agent_using_schema
     # Generate schema from model - returns a Ruby hash
