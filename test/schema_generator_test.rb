@@ -184,6 +184,31 @@ class SchemaGeneratorTest < ActiveSupport::TestCase
     doc_example_output(json_schema)
   end
 
+  test "nested_associations puts each associated model's object schema under $defs" do
+    schema = User.to_json_schema(include_associations: true, nested_associations: true)[:schema]
+
+    assert_equal({ "$ref": "#/$defs/post" }, schema[:properties][:posts][:items])
+    assert_equal({ "$ref": "#/$defs/profile" }, schema[:properties][:profile])
+    assert_equal Post.to_json_schema[:schema], schema[:"$defs"][:post]
+    assert_equal Profile.to_json_schema[:schema], schema[:"$defs"][:profile]
+  end
+
+  test "nested_associations carries strict, additional_properties and include_id to the associated models" do
+    options = { strict: true, additional_properties: true, include_id: true }
+    schema = User.to_json_schema(include_associations: true, nested_associations: true, **options)[:schema]
+
+    assert_equal Post.to_json_schema(options)[:schema], schema[:"$defs"][:post]
+    assert_equal Profile.to_json_schema(options)[:schema], schema[:"$defs"][:profile]
+  end
+
+  test "nested_associations applies name and exclude to the declaring model only" do
+    schema = User.to_json_schema(include_associations: true, nested_associations: true, name: "user_export", exclude: [ :email, :title, :bio ])[:schema]
+
+    assert_not schema[:properties].key?(:email)
+    assert_equal Post.to_json_schema[:schema], schema[:"$defs"][:post]
+    assert_equal Profile.to_json_schema[:schema], schema[:"$defs"][:profile]
+  end
+
   # ActiveModel classes that nest arrays of other ActiveModel classes with
   # has_many.
   class TestAddress

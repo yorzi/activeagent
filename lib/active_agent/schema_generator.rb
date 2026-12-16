@@ -409,10 +409,7 @@ module ActiveAgent
                 items: { "$ref": "#/$defs/#{association.name.to_s.singularize}" }
               }
               if options[:nested_associations]
-                nested_schema = json_schema_from_model(
-                  association.klass,
-                  options.merge(include_associations: false)
-                )
+                nested_schema = object_schema(association.klass, options.slice(:strict, :additional_properties, :include_id))
                 schema[:$defs][association.name.to_s.singularize.to_sym] = nested_schema
               end
             when :has_one, :belongs_to
@@ -420,10 +417,7 @@ module ActiveAgent
                 "$ref": "#/$defs/#{association.name}"
               }
               if options[:nested_associations]
-                nested_schema = json_schema_from_model(
-                  association.klass,
-                  options.merge(include_associations: false)
-                )
+                nested_schema = object_schema(association.klass, options.slice(:strict, :additional_properties, :include_id))
                 schema[:$defs][association.name.to_sym] = nested_schema
               end
             end
