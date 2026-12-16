@@ -70,11 +70,39 @@ module ActiveAgent
           end
 
           new.tap do |schema|
-            (hash[:properties] || {}).each { |name, definition| schema.property(name, definition) }
+            (hash[:properties] || {}).each { |name, definition| schema.property(name, normalize_keywords(definition)) }
             schema.required(*Array(hash[:required]))
             schema.additional_properties(hash.fetch(:additionalProperties, hash.fetch(:additional_properties, false)))
-            schema.definitions(hash[:$defs]) if hash[:$defs]
+            schema.definitions(hash[:$defs].transform_values { |definition| normalize_keywords(definition) }) if hash[:$defs]
             schema.strict(strict) unless strict.nil?
+          end
+        end
+
+        private
+
+        # Writes a schema fragment's keywords in JSON Schema's camelCase:
+        # SchemaGenerator emits +min_length+, +additional_properties+ and the
+        # like, and a tool's parameters reach the provider as they are.
+        # Property and definition names, references and literal data (enum,
+        # const, default, examples) are kept, as in
+        # ActiveAgent::Base#normalize_json_schema.
+        def normalize_keywords(fragment)
+          return fragment.map { |item| normalize_keywords(item) } if fragment.is_a?(Array)
+          return fragment unless fragment.is_a?(Hash)
+
+          fragment.to_h do |key, value|
+            keyword = key.to_s.camelize(:lower)
+            normalized = case keyword
+            when "properties", "patternProperties", "$defs", "definitions", "dependentSchemas", "dependencies"
+              value.is_a?(Hash) ? value.transform_values { |definition| normalize_keywords(definition) } : value
+            when "items", "prefixItems", "additionalItems", "contains", "additionalProperties",
+                 "unevaluatedItems", "unevaluatedProperties", "propertyNames", "contentSchema",
+                 "allOf", "anyOf", "oneOf", "not", "if", "then", "else"
+              normalize_keywords(value)
+            else
+              value
+            end
+            [ keyword.to_sym, normalized ]
           end
         end
       end

@@ -223,6 +223,90 @@ class DelegationTest < ActiveSupport::TestCase
     assert_equal [ "subject" ], tool[:parameters][:required]
   end
 
+  class LineItemForm
+    include ActiveModel::Model
+    include ActiveModel::Attributes
+    include ActiveAgent::SchemaGenerator
+
+    attribute :sku_code, :string
+
+    validates :sku_code, presence: true, length: { minimum: 3, maximum: 20 }
+  end
+
+  class OrderInputForm
+    include ActiveModel::Model
+    include ActiveModel::Attributes
+    include ActiveAgent::SchemaGenerator
+
+    attribute :order_number, :string
+    attribute :quantity, :integer
+    attribute :channel, :string
+    has_many :line_items, class_name: "DelegationTest::LineItemForm"
+
+    validates :order_number, presence: true, length: { minimum: 2, maximum: 50 }
+    validates :quantity, numericality: { greater_than: 0, less_than: 100 }
+    validates :channel, inclusion: { in: %w[web_store phone_order] }
+    validates :line_items, length: { minimum: 1, maximum: 10 }
+  end
+
+  test "a SchemaGenerator input schema reaches the tool in standard JSON Schema keywords" do
+    sub = Class.new(ApplicationAgent) do
+      generate_with :mock, model: "mock-model"
+
+      delegation :submit, description: "Submit an order", schema: OrderInputForm
+
+      def submit(order_number:, quantity: nil, channel: nil, line_items: []) = prompt(message: order_number)
+    end
+    parent = Class.new(ApplicationAgent) { delegate_to sub }
+
+    parameters = parent.delegated_tools.find { |candidate| candidate[:name] == "submit" }[:parameters]
+
+    assert_equal(
+      {
+        "type" => "object",
+        "properties" => {
+          "order_number" => { "type" => "string", "minLength" => 2, "maxLength" => 50 },
+          "quantity" => { "type" => "integer", "exclusiveMinimum" => 0, "exclusiveMaximum" => 100 },
+          "channel" => { "type" => "string", "enum" => [ "web_store", "phone_order" ] },
+          "line_items" => { "type" => "array", "items" => { "$ref" => "#/$defs/lineItem" }, "minItems" => 1, "maxItems" => 10 }
+        },
+        "required" => [ "order_number" ],
+        "additionalProperties" => false,
+        "$defs" => {
+          "lineItem" => {
+            "type" => "object",
+            "properties" => { "sku_code" => { "type" => "string", "minLength" => 3, "maxLength" => 20 } },
+            "required" => [ "sku_code" ],
+            "additionalProperties" => false
+          }
+        }
+      },
+      JSON.parse(parameters.to_json)
+    )
+  end
+
+  test "keyword normalization reaches nested schemas and leaves names and literal data alone" do
+    json = ActiveAgent::Delegation::Schema.build(
+      type: "object",
+      properties: {
+        min_length: { type: "integer", default: { max_length: 1 } },
+        tags: { type: "array", items: { type: "string", min_length: 1 } },
+        contact: { any_of: [ { type: "string", max_length: 5, enum: [ "phone_call" ] }, { type: "null" } ] },
+        address: { type: "object", properties: { postal_code: { type: "string", max_length: 10 } }, additional_properties: false }
+      }
+    ).to_json_schema
+
+    assert_equal(
+      {
+        min_length: { type: "integer", default: { max_length: 1 } },
+        tags: { type: "array", items: { type: "string", minLength: 1 } },
+        contact: { anyOf: [ { type: "string", maxLength: 5, enum: [ "phone_call" ] }, { type: "null" } ] },
+        address: { type: "object", properties: { postal_code: { type: "string", maxLength: 10 } }, additionalProperties: false }
+      },
+      json[:properties]
+    )
+  end
+
   test "a schema keeps the definitions its references point to" do
     post = { type: "object", properties: { title: { type: "string" } }, required: [ "title" ] }
     json = ActiveAgent::Delegation::Schema.build(
