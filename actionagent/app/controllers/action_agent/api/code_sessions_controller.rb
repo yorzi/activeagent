@@ -96,10 +96,12 @@ module ActionAgent
       # POST /api/sandboxes/:sandbox_id/code_sessions/:id/cancel
       def cancel
         was_running = false
+        was_queued = false
         @code_session.with_lock do
           next unless @code_session.queued? || @code_session.running?
 
           was_running = @code_session.running?
+          was_queued = @code_session.queued?
           # A queued session is settled at once: nothing will ever run it. A
           # running one is settled by CodeSessionJob once its Claude Code has
           # stopped and its diff was taken (see CodeSession#diff_pending?).
@@ -110,6 +112,7 @@ module ActionAgent
         # one is stopped by its backend; CodeSessionJob then finds it
         # cancelled and leaves it so.
         stop(@code_session) if was_running
+        CodeConversation.advance!(@code_session) if was_queued
 
         render json: { code_session: @code_session.summary }
       end

@@ -773,6 +773,24 @@ class CodeSessionsApiTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "cancelling a queued turn starts the next waiting message once" do
+    use_conversation_backend
+    root = run_session!("Add a README")
+    post "#{sessions_path}/#{root.id}/messages", params: { prompt: "Add a guide" }, as: :json
+    assert_response :created, response.body
+    first_id = JSON.parse(response.body).dig("code_session", "id")
+    post "#{sessions_path}/#{root.id}/messages", params: { prompt: "Add a license" }, as: :json
+    assert_response :accepted, response.body
+
+    post "#{sessions_path}/#{first_id}/cancel"
+    assert_response :success, response.body
+    assert_no_enqueued_jobs { post "#{sessions_path}/#{first_id}/cancel" }
+    perform_enqueued_jobs
+
+    assert_equal %w[succeeded cancelled succeeded], root.reload.turns.map(&:status)
+    assert_equal [ "Add a README", "Add a license" ], ScriptedBackend.runs.map(&:last)
+  end
+
   test "a conversation goes on: each message resumes the first turn's session, in order, one at a time" do
     use_conversation_backend
     recorded = []
