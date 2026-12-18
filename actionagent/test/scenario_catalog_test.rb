@@ -173,6 +173,18 @@ class ScenarioCatalogTest < ActiveSupport::TestCase
     assert_equal [ true, false ], again.scenarios.ordered.pluck(:enabled)
   end
 
+  test "materializing a set honors disabled scenarios from the first run" do
+    set = import.products.first.sets.first
+    scenario = set.scenarios.find_by!(key: "angry_customer")
+    scenario.update!(enabled: false)
+
+    evaluation = set.reload.materialize!
+    assert_equal [ [ "refund_request", true ], [ "angry_customer", false ] ], evaluation.scenarios.ordered.pluck(:key, :enabled)
+
+    scenario.update!(enabled: true)
+    assert_equal [ true, true ], set.reload.materialize!.scenarios.ordered.pluck(:enabled)
+  end
+
   test "a set without an agent to run against says so" do
     document = DOCUMENT.sub("    agent: Triage\n", "")
     assert_not_includes document, "agent: Triage"

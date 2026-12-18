@@ -83,7 +83,7 @@ module ActionAgent
         target.config = target.config.merge("catalog" => catalog_reference)
         # An evaluation with neither criteria nor scenarios is invalid, so a
         # new one gets its scenarios before the save.
-        attributes.each { |attrs| target.scenarios.build(attrs.except("enabled")) } if target.new_record?
+        attributes.each { |attrs| target.scenarios.build(attrs) } if target.new_record?
         target.save!
         target.replace_scenarios!(attributes, on_removed: :disable) unless target.previously_new_record?
         update!(evaluation: target) if evaluation_id != target.id
