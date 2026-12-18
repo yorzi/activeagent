@@ -91,6 +91,35 @@ class ScenarioCatalogEntriesApiTest < ActionDispatch::IntegrationTest
     assert_equal 0, body.dig("catalog", "scenario_count")
   end
 
+  test "clears optional product fields while keeping a blank key and name unchanged" do
+    catalog = import!
+    product = catalog.products.sole
+    product.update!(description: "Old product", agent_name: "Cart")
+
+    patch "#{BASE}/#{catalog.id}/products/#{product.id}",
+      params: { product: { key: "", name: "", description: "", agent_name: "" } }, as: :json
+    assert_response :success, response.body
+    assert_equal [ "cart", "Cart agent" ], [ product.reload.key, product.name ]
+    assert_predicate product.description, :blank?
+    assert_predicate product.agent_name, :blank?
+
+    refute_includes catalog.reload.document, "Old product"
+  end
+
+  test "clears an optional set description and judge while keeping a blank key and name unchanged" do
+    catalog = import!
+    set = catalog.products.sole.sets.find_by!(key: "uat")
+    set.update!(description: "Old set", judge: { "kind" => "rules" })
+
+    patch "#{BASE}/#{catalog.id}/sets/#{set.id}",
+      params: { set: { key: "", name: "", description: "", judge: {} } }, as: :json
+    assert_response :success, response.body
+    assert_equal [ "uat", "UAT" ], [ set.reload.key, set.name ]
+    assert_predicate set.description, :blank?
+    assert_empty set.judge
+    refute_includes catalog.reload.document, "Old"
+  end
+
   test "editing and exporting an imported scenario retains its extension fields" do
     document = YAML.safe_load(DOCUMENT)
     input = document.dig("products", 0, "sets", 0, "scenarios", 0)

@@ -36,7 +36,7 @@ module ActionAgent
       # PATCH /api/scenario_catalogs/:id/products/:product_id
       def update_product
         product = find_product
-        change { product.update!(product_attributes.compact_blank.merge(product_links)) }
+        change { product.update!(without_blank_identity(product_attributes)) }
         render json: { product: product.reload.summary, catalog: full }
       end
 
@@ -62,7 +62,7 @@ module ActionAgent
       # PATCH /api/scenario_catalogs/:id/sets/:set_id
       def update_set
         set = find_set
-        change { set.update!(set_attributes.compact_blank) }
+        change { set.update!(without_blank_identity(set_attributes)) }
         render json: { set: set.reload.summary, catalog: full }
       end
 
@@ -90,7 +90,7 @@ module ActionAgent
       # PATCH /api/scenario_catalogs/:id/sets/:set_id/scenarios/:scenario_id
       def update_scenario
         scenario = find_set.scenarios.find(params[:scenario_id])
-        change { scenario.update!(scenario_attributes.except(*blank_identity(scenario_attributes))) }
+        change { scenario.update!(without_blank_identity(scenario_attributes)) }
         render json: { scenario: scenario.reload.summary, catalog: full }
       end
 
@@ -178,10 +178,8 @@ module ActionAgent
         attributes
       end
 
-      # An update leaves the key and prompt alone when they arrive blank,
-      # rather than failing presence.
-      def blank_identity(attributes)
-        %i[key prompt].select { |name| attributes.key?(name) && attributes[name].blank? }
+      def without_blank_identity(attributes)
+        attributes.reject { |key, value| %i[key name prompt].include?(key) && value.blank? }
       end
     end
   end
