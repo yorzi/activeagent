@@ -220,7 +220,7 @@ module ActiveAgent
                       type: "json_schema",
                       name: format[:name] || format[:json_schema]&.dig(:name),
                       schema: format[:schema] || format[:json_schema]&.dig(:schema),
-                      strict: format[:strict] || format[:json_schema]&.dig(:strict)
+                      strict: format[:strict].nil? ? format[:json_schema]&.dig(:strict) : format[:strict]
                     }.compact
                   }
                 elsif format[:type] == "json_object" || format[:type] == :json_object

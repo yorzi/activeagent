@@ -332,7 +332,7 @@ module ActiveAgent
                     json_schema: {
                       name: format_hash[:name] || format_hash[:json_schema]&.dig(:name),
                       schema: format_hash[:schema] || format_hash[:json_schema]&.dig(:schema),
-                      strict: format_hash[:strict] || format_hash[:json_schema]&.dig(:strict)
+                      strict: format_hash[:strict].nil? ? format_hash[:json_schema]&.dig(:strict) : format_hash[:strict]
                     }.compact
                   }
                 elsif format_hash[:type]

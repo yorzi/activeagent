@@ -139,6 +139,16 @@ module Providers
           assert_equal({ type: "object", properties: { name: { type: "string" } } }, hash[:format][:schema])
         end
 
+        test "normalize_response_format preserves an explicit false strict flag" do
+          format = { type: "json_schema", name: "my_schema", schema: { type: "object" } }
+
+          result = transforms.normalize_response_format(format.merge(strict: false))
+          assert_equal false, transforms.gem_to_hash(result)[:format][:strict]
+
+          result = transforms.normalize_response_format(format)
+          assert_not transforms.gem_to_hash(result)[:format].key?(:strict)
+        end
+
         test "normalize_response_format handles nested json_schema" do
           format = {
             type: :json_schema,
