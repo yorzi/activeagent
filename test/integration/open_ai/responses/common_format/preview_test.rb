@@ -12,6 +12,17 @@ module Integration
           class PreviewAgent < ActiveAgent::Base
             generate_with :openai, model: "gpt-4.1"
 
+            def conversation
+              prompt(input: [
+                { role: "assistant", content: [ { type: "output_text", text: "Prior answer" } ] },
+                { role: "user", content: [
+                  { type: "input_text", text: "Describe" },
+                  { type: "input_image", image_url: "https://example.test/image.png" },
+                  { type: "input_text", text: "this image" }
+                ] }
+              ])
+            end
+
             def comprehensive_test
               prompt(
                 instructions: "You are an expert travel assistant. Analyze destination images, use available tools to gather information, and provide comprehensive travel recommendations in JSON format.",
@@ -42,6 +53,14 @@ module Integration
                 response_format: :json_object
               )
             end
+          end
+
+          test "the preview shows the text of each Responses message" do
+            preview = PreviewAgent.conversation.prompt_preview
+
+            assert_includes preview, "### Message 1 (Assistant)\nPrior answer"
+            assert_includes preview, "### Message 2 (User)\nDescribe this image"
+            assert_not_includes preview, "image.png"
           end
 
           test "Preview Building" do

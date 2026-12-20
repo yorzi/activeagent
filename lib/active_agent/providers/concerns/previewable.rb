@@ -161,7 +161,7 @@ module ActiveAgent
             content
           when Array
             content
-              .select { |block| block.is_a?(Hash) && block[:type] == "text" }
+              .select { |block| block.is_a?(Hash) && %w[text input_text output_text].include?(block[:type]) }
               .map { |block| block[:text] }
               .join(" ")
           else
