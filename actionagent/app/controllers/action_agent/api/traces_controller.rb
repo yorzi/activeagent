@@ -59,6 +59,7 @@ module ActionAgent
       # The largest JSON body accepted once inflated.
       MAX_INFLATED_BYTES = 32 * 1024 * 1024
 
+      before_action :reject_invalid_gzip!
       before_action :enforce_ingest_quota!
 
       # POST <mount>/api/traces  (e.g. /activeagents/api/traces)
@@ -96,6 +97,7 @@ module ActionAgent
       # decoder inflates it.
       def process_action(*)
         inflate_gzipped_json!
+        request.request_parameters = {} if @gzip_error
         super
       end
 
@@ -111,20 +113,28 @@ module ActionAgent
 
       # Replaces a gzipped JSON body with its contents. Reads no more than
       # the limit, so a small request cannot expand without bound; a body
-      # that is over it, or is not gzip at all, is left for Rails to refuse
-      # as unparseable JSON.
+      # that fails is rejected after the ingest key has been checked.
       def inflate_gzipped_json!
         return unless request.headers["Content-Encoding"].to_s.strip.casecmp?("gzip")
         return unless request.media_type == "application/json"
 
         body = Zlib::GzipReader.new(request.body).read(MAX_INFLATED_BYTES + 1).to_s
-        return if body.bytesize > MAX_INFLATED_BYTES
-
-        request.env["rack.input"] = StringIO.new(body)
-        request.env["CONTENT_LENGTH"] = body.bytesize.to_s
-        request.env.delete("HTTP_CONTENT_ENCODING")
+        if body.bytesize > MAX_INFLATED_BYTES
+          @gzip_error = 413
+        else
+          request.env["rack.input"] = StringIO.new(body)
+          request.env["CONTENT_LENGTH"] = body.bytesize.to_s
+          request.env.delete("HTTP_CONTENT_ENCODING")
+        end
       rescue Zlib::Error
-        nil
+        @gzip_error = 400
+      end
+
+      def reject_invalid_gzip!
+        return unless @gzip_error
+
+        message = @gzip_error == 413 ? "Trace payload too large" : "Invalid gzip body"
+        render json: { error: message }, status: @gzip_error
       end
 
       # POST <mount>/api/traces or <mount>/api/otlp/v1/traces with an OTLP

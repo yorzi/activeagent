@@ -141,11 +141,43 @@ class OtlpIngestTest < ActionDispatch::IntegrationTest
   end
 
   test "OTLP as gzipped JSON" do
-    post "/activeagents/api/traces", params: ActiveSupport::Gzip.compress(JSON.generate(json_request)),
-      headers: { "Content-Type" => "application/json", "Content-Encoding" => "gzip" }
+    body = JSON.generate(json_request)
+    stub_const(ActionAgent::Api::TracesController, :MAX_INFLATED_BYTES, body.bytesize) do
+      post "/activeagents/api/traces", params: ActiveSupport::Gzip.compress(body),
+        headers: { "Content-Type" => "application/json", "Content-Encoding" => "gzip" }
+    end
 
     assert_response :ok
     assert_equal 20, ActionAgent::TelemetryTrace.find_by!(trace_id: "c" * 32).total_tokens
+  end
+
+  test "a body labelled as gzip must be a gzip stream" do
+    post "/activeagents/api/traces", params: "not gzip",
+      headers: { "Content-Type" => "application/json", "Content-Encoding" => "gzip" }
+
+    assert_response :bad_request
+    assert_equal "Invalid gzip body", response.parsed_body["error"]
+    assert_equal 0, ActionAgent::TelemetryTrace.count
+  end
+
+  test "the ingest key is checked before a malformed gzip body is rejected" do
+    ActionAgent.ingest_api_key = "ingest-secret"
+    post "/activeagents/api/traces", params: "not gzip",
+      headers: { "Content-Type" => "application/json", "Content-Encoding" => "gzip" }
+
+    assert_response :unauthorized
+  end
+
+  test "gzipped JSON over the inflated size limit is refused" do
+    body = JSON.generate(json_request)
+    stub_const(ActionAgent::Api::TracesController, :MAX_INFLATED_BYTES, body.bytesize - 1) do
+      post "/activeagents/api/traces", params: ActiveSupport::Gzip.compress(body),
+        headers: { "Content-Type" => "application/json", "Content-Encoding" => "gzip" }
+    end
+
+    assert_response 413
+    assert_equal "Trace payload too large", response.parsed_body["error"]
+    assert_equal 0, ActionAgent::TelemetryTrace.count
   end
 
   test "an export with no GenAI spans stores nothing and still succeeds" do
