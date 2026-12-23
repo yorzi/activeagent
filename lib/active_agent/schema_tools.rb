@@ -715,13 +715,14 @@ module ActiveAgent
 
       def define_get_tool
         name = "get_#{resource_name}"
+        id_type = @model.type_for_attribute(:id).type == :integer ? "integer" : "string"
 
         register_tool(
           name,
           description: "Fetch a single #{resource_name.humanize.downcase} by id. " \
                        "Returns these fields: #{returns.join(", ")}.",
           properties: {
-            id: { type: "integer", description: "The record id" }
+            id: { type: id_type, description: "The record id" }
           },
           required: [ "id" ]
         )

@@ -106,6 +106,33 @@ class SchemaToolsTest < ActiveSupport::TestCase
     assert definition[:description].present?
   end
 
+  test "get declares an integer id for an integer primary key" do
+    definition = UserTools.tool_definitions.find { |d| d[:name] == "get_user" }
+
+    assert_equal "integer", definition.dig(:parameters, :properties, :id, :type)
+  end
+
+  test "get accepts a string id for a string primary key" do
+    connection = ActiveRecord::Base.connection
+    connection.create_table(:schema_tools_tickets, id: :string) { |t| t.string :title }
+    ticket = Class.new(ApplicationRecord) do
+      self.table_name = "schema_tools_tickets"
+      def self.name = "Ticket"
+    end
+    tools = Class.new(ActiveAgent::SchemaTools) do
+      model ticket
+      returns :id, :title
+    end
+
+    record = ticket.create!(id: "T-123", title: "Printer")
+    definition = tools.tool_definitions.find { |d| d[:name] == "get_ticket" }
+
+    assert_equal "string", definition.dig(:parameters, :properties, :id, :type)
+    assert_equal "Printer", tools.call("get_ticket", id: record.id)[:title]
+  ensure
+    connection.drop_table(:schema_tools_tickets)
+  end
+
   test "filter parameter schemas come from SchemaGenerator" do
     definition = UserTools.tool_definitions.find { |d| d[:name] == "find_users" }
     properties = definition[:parameters][:properties]
