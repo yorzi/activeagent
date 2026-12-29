@@ -165,8 +165,11 @@ module ActionAgent
         klass = run.output_metadata.is_a?(Hash) ? run.output_metadata["error_class"] : nil
         return false if klass.blank?
 
-        klass.to_s == "ActiveAgent::NotAuthorized" ||
-          ActiveAgent::Base.authorization_errors.any? { |error| error.name == klass.to_s }
+        agent_class = run.agent&.agent_class_name.to_s.safe_constantize
+        raised = klass.to_s.safe_constantize
+        authorization_errors_for(agent_class).any? do |error|
+          error.name == klass.to_s || (raised.is_a?(Class) && raised <= error)
+        end
       end
 
       def initialize_result
@@ -350,7 +353,17 @@ module ActionAgent
       # one of the errors a host named with `denies_with` — matched on the
       # class, as run_refused? matches a run's.
       def authorization_error?(error)
-        ActiveAgent::Base.authorization_errors.any? { |klass| error.is_a?(klass) }
+        authorization_errors_for(nil).any? { |klass| error.is_a?(klass) }
+      end
+
+      def authorization_errors_for(agent_class)
+        return agent_class.authorization_errors if agent_class.respond_to?(:authorization_errors)
+
+        classes = [ ActiveAgent::Base, *ActiveAgent::Base.descendants ]
+        if (application_agent = "ApplicationAgent".safe_constantize) && application_agent.respond_to?(:authorization_errors)
+          classes << application_agent
+        end
+        classes.uniq.flat_map { |klass| klass.respond_to?(:authorization_errors) ? klass.authorization_errors : [] }.uniq
       end
 
       # The call's arguments as keywords, minus any that name the caller:
