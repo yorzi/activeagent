@@ -10,7 +10,7 @@ rescue LoadError
   return
 end
 
-require_relative "../../../lib/active_agent/providers/open_router/transforms"
+require_relative "../../../lib/active_agent/providers/open_router_provider"
 
 module Providers
   module OpenRouter
@@ -19,6 +19,10 @@ module Providers
 
       def transforms
         ActiveAgent::Providers::OpenRouter::Transforms
+      end
+
+      def serialized_provider(provider, **params)
+        ActiveAgent::Providers::OpenRouter::Request.new(messages: "hello", provider: provider, **params).serialize[:provider]
       end
 
       # gem_to_hash tests
@@ -107,6 +111,33 @@ module Providers
 
         assert_equal [ "anthropic" ], openrouter_params[:provider][:order]
         assert_equal true, openrouter_params[:provider][:require_parameters]
+      end
+
+      test "structured output keeps the preferences of a ProviderPreferences object" do
+        preferences = ActiveAgent::Providers::OpenRouter::Requests::ProviderPreferences.new(
+          order: [ "anthropic" ], allow_fallbacks: false, max_price: { prompt: 1 }
+        )
+
+        assert_equal(
+          { order: [ "anthropic" ], allow_fallbacks: false, max_price: { prompt: 1.0 }, require_parameters: true },
+          serialized_provider(preferences, response_format: { type: :json_object })
+        )
+        assert_nil preferences.require_parameters
+      end
+
+      test "a ProviderPreferences object is sent as it is without structured output" do
+        preferences = ActiveAgent::Providers::OpenRouter::Requests::ProviderPreferences.new(order: [ "anthropic" ])
+
+        assert_equal({ order: [ "anthropic" ] }, serialized_provider(preferences))
+      end
+
+      test "structured output sends require_parameters once and leaves the given hash alone" do
+        provider = { "order" => [ "anthropic" ], "require_parameters" => false }.freeze
+
+        assert_equal(
+          { order: [ "anthropic" ], require_parameters: true },
+          serialized_provider(provider, response_format: { type: :json_object })
+        )
       end
 
       test "normalize_params delegates to OpenAI transforms for base params" do

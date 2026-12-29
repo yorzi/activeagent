@@ -54,8 +54,7 @@ module ActiveAgent
               response_format_hash = response_format.is_a?(Hash) ? response_format : { type: response_format }
 
               if %i[json_object json_schema].include?(response_format_hash[:type].to_sym)
-                openrouter_params[:provider] ||= {}
-                openrouter_params[:provider][:require_parameters] = true
+                openrouter_params[:provider] = openrouter_params[:provider].to_h.symbolize_keys.merge(require_parameters: true)
               end
             end
 
