@@ -51,11 +51,14 @@ module ActiveAgent
             # OpenRouter requires provider.require_parameters=true for structured output
             if params[:response_format]
               response_format = params[:response_format]
-              response_format_hash = response_format.is_a?(Hash) ? response_format : { type: response_format }
+              response_format_type = if response_format.is_a?(Hash)
+                response_format[:type] || response_format["type"]
+              else
+                response_format
+              end
 
-              if %i[json_object json_schema].include?(response_format_hash[:type].to_sym)
-                openrouter_params[:provider] ||= {}
-                openrouter_params[:provider][:require_parameters] = true
+              if response_format_type && %i[json_object json_schema].include?(response_format_type.to_sym)
+                openrouter_params[:provider] = with_require_parameters(openrouter_params[:provider])
               end
             end
 
@@ -63,6 +66,23 @@ module ActiveAgent
             openai_params = OpenAI::Chat::Transforms.normalize_params(params)
 
             [ openai_params, openrouter_params ]
+          end
+
+          # Returns a copy of provider preferences with require_parameters enabled,
+          # supporting nil, Hash (including frozen hashes), and ProviderPreferences.
+          #
+          # @param provider [Hash, Requests::ProviderPreferences, nil]
+          # @return [Hash, Requests::ProviderPreferences]
+          def with_require_parameters(provider)
+            if provider.nil?
+              { require_parameters: true }
+            elsif provider.is_a?(Hash)
+              provider.merge(require_parameters: true)
+            elsif provider.respond_to?(:require_parameters=)
+              provider.dup.tap { |copy| copy.require_parameters = true }
+            else
+              provider
+            end
           end
 
           # Normalizes tools using OpenAI transforms

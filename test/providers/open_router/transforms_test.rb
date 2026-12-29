@@ -10,7 +10,7 @@ rescue LoadError
   return
 end
 
-require_relative "../../../lib/active_agent/providers/open_router/transforms"
+require "active_agent/providers/open_router_provider"
 
 module Providers
   module OpenRouter
@@ -316,6 +316,82 @@ module Providers
 
         assert_equal true, result[:provider][:require_parameters]
         assert_equal "json_schema", result[:response_format][:type]
+      end
+      test "normalize_params accepts string-keyed response_format hashes" do
+        params = {
+          model: "openai/gpt-4o",
+          messages: [ { role: "user", content: "hello" } ],
+          response_format: {
+            "type" => "json_schema",
+            "json_schema" => { "name" => "answer", "schema" => { "type" => "object" } }
+          }
+        }
+
+        _openai_params, openrouter_params = transforms.normalize_params(params)
+
+        assert_equal true, openrouter_params.dig(:provider, :require_parameters)
+
+        serialized = ActiveAgent::Providers::OpenRouter::Request.new(**params).serialize
+        assert_equal true, serialized.dig(:provider, :require_parameters)
+        assert_equal "json_schema", serialized.dig(:response_format, :type)
+      end
+
+      test "normalize_params handles response_format hash without a type key" do
+        params = {
+          messages: [ { role: "user", content: "hello" } ],
+          response_format: {}
+        }
+
+        _openai_params, openrouter_params = transforms.normalize_params(params)
+
+        assert_nil openrouter_params[:provider]
+      end
+
+      test "normalize_params sets require_parameters on ProviderPreferences without mutating it" do
+        prefs = ActiveAgent::Providers::OpenRouter::Requests::ProviderPreferences.new(order: [ "Anthropic" ])
+        params = {
+          model: "openai/gpt-4o",
+          messages: [ { role: "user", content: "hello" } ],
+          provider: prefs,
+          response_format: { type: :json_object }
+        }
+
+        _openai_params, openrouter_params = transforms.normalize_params(params)
+
+        assert_equal true, openrouter_params[:provider].require_parameters
+        assert_equal [ "Anthropic" ], openrouter_params[:provider].order
+        assert_nil prefs.require_parameters
+
+        serialized = ActiveAgent::Providers::OpenRouter::Request.new(**params).serialize
+        assert_equal true, serialized.dig(:provider, :require_parameters)
+        assert_equal [ "Anthropic" ], serialized.dig(:provider, :order)
+      end
+
+      test "normalize_params handles frozen provider hash with structured output without mutating it" do
+        provider_hash = { order: [ "Anthropic" ] }.freeze
+        params = {
+          model: "openai/gpt-4o",
+          messages: [ { role: "user", content: "hello" } ],
+          provider: provider_hash,
+          response_format: { type: :json_object }
+        }
+
+        _openai_params, openrouter_params = transforms.normalize_params(params)
+
+        assert_equal [ "Anthropic" ], openrouter_params.dig(:provider, :order)
+        assert_equal true, openrouter_params.dig(:provider, :require_parameters)
+        assert_not provider_hash.key?(:require_parameters)
+      end
+
+      test "normalize_params does not set require_parameters for string-keyed text response_format" do
+        params = {
+          messages: [ { role: "user", content: "hello" } ],
+          response_format: { "type" => "text" }
+        }
+
+        _openai_params, openrouter_params = transforms.normalize_params(params)
+
+        assert_nil openrouter_params[:provider]
       end
     end
   end
